@@ -1,7 +1,9 @@
 export type PlaybackSpeed = 1 | 0.75;
 
 let currentAudio: HTMLAudioElement | null = null;
+let currentBufferSource: AudioBufferSourceNode | null = null;
 let sharedAudioCtx: AudioContext | null = null;
+const blobUrlCache = new Map<string, string>();
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -22,18 +24,100 @@ export function stopActiveAudio(): void {
     currentAudio.currentTime = 0;
     currentAudio = null;
   }
+  if (currentBufferSource) {
+    try {
+      currentBufferSource.stop();
+      currentBufferSource.disconnect();
+    } catch {
+      // ignore if already stopped
+    }
+    currentBufferSource = null;
+  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     } catch {
       // ignore
     }
   }
 }
 
+async function playViaHtmlAudio(src: string, speed: PlaybackSpeed): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const audio = new Audio(src);
+    currentAudio = audio;
+    audio.playbackRate = speed;
+    if ('preservesPitch' in audio) {
+      (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
+    }
+    audio.onended = () => {
+      if (currentAudio === audio) currentAudio = null;
+      resolve();
+    };
+    audio.onerror = () => {
+      if (currentAudio === audio) currentAudio = null;
+      reject(new Error('audio_load_failed'));
+    };
+    const p = audio.play();
+    if (p) {
+      p.catch((err) => {
+        if (currentAudio === audio) currentAudio = null;
+        reject(err);
+      });
+    }
+  });
+}
+
+async function playViaFetchFallback(audioSrc: string, speed: PlaybackSpeed): Promise<void> {
+  if (typeof fetch !== 'function') {
+    throw new Error('fetch_unavailable');
+  }
+  const res = await fetch(audioSrc);
+  if (!res.ok) {
+    throw new Error(`audio_http_${res.status}`);
+  }
+  const arrayBuffer = await res.arrayBuffer();
+
+  // Cache sebagai Blob URL agar pemutaran berikutnya tidak terkena HTTP Range bug di Safari SW
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && !blobUrlCache.has(audioSrc)) {
+    const mime = res.headers?.get?.('content-type') || 'audio/mpeg';
+    blobUrlCache.set(audioSrc, URL.createObjectURL(new Blob([arrayBuffer], { type: mime })));
+  }
+
+  // Utamakan Web Audio API karena AudioContext sudah di-unlock sinkron saat klik pengguna
+  const ctx = getAudioContext();
+  if (ctx && typeof ctx.decodeAudioData === 'function') {
+    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+    await new Promise<void>((resolve) => {
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      source.playbackRate.value = speed;
+      source.connect(ctx.destination);
+      currentBufferSource = source;
+      source.onended = () => {
+        if (currentBufferSource === source) currentBufferSource = null;
+        resolve();
+      };
+      source.start(0);
+    });
+    return;
+  }
+
+  const cachedBlob = blobUrlCache.get(audioSrc);
+  if (cachedBlob && typeof Audio !== 'undefined') {
+    await playViaHtmlAudio(cachedBlob, speed);
+    return;
+  }
+
+  throw new Error('audio_decode_unavailable');
+}
+
 /**
  * Memutar file MP3 contoh bacaan (rekaman Qari atau audio huruf lokal yang di-precache Workbox)
- * dengan dukungan kecepatan 1.0x dan 0.75x (preservesPitch = true), serta fallback TTS ar-SA.
+ * dengan dukungan kecepatan 1.0x dan 0.75x (preservesPitch = true), fallback fetch/WebAudio untuk
+ * kompatibilitas Service Worker Safari, serta fallback akhir TTS ar-SA.
  */
 export async function playArabicAudio(
   audioSrc: string | undefined,
@@ -41,32 +125,23 @@ export async function playArabicAudio(
   speed: PlaybackSpeed = 1
 ): Promise<void> {
   stopActiveAudio();
+  // Unlock AudioContext secara sinkron dalam stack interaksi pengguna untuk jaga-jaga fallback Web Audio
+  getAudioContext();
 
   if (audioSrc && typeof Audio !== 'undefined') {
+    const preferredSrc = blobUrlCache.get(audioSrc) ?? audioSrc;
     try {
-      await new Promise<void>((resolve, reject) => {
-        const audio = new Audio(audioSrc);
-        currentAudio = audio;
-        audio.playbackRate = speed;
-        if ('preservesPitch' in audio) {
-          (audio as HTMLAudioElement & { preservesPitch: boolean }).preservesPitch = true;
-        }
-        audio.onended = () => {
-          if (currentAudio === audio) currentAudio = null;
-          resolve();
-        };
-        audio.onerror = () => {
-          if (currentAudio === audio) currentAudio = null;
-          reject(new Error('audio_load_failed'));
-        };
-        const p = audio.play();
-        if (p) {
-          p.catch(reject);
-        }
-      });
+      await playViaHtmlAudio(preferredSrc, speed);
       return;
     } catch {
-      // Lanjut ke fallback SpeechSynthesis jika file spesifik tidak ditemukan
+      // Jika pemutaran langsung gagal (mis. HTTP Range + Workbox SW di Safari),
+      // coba fetch normal -> Web Audio / Blob URL sebelum menyerah ke SpeechSynthesis.
+      try {
+        await playViaFetchFallback(audioSrc, speed);
+        return;
+      } catch {
+        // Lanjut ke fallback SpeechSynthesis jika file benar-benar tidak tersedia
+      }
     }
   }
 

@@ -1,5 +1,5 @@
 import { mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 
@@ -128,6 +128,18 @@ function stripDiacritics(arabic) {
     .trim();
 }
 
+function assertAudibleMp3(mp3Path) {
+  const res = spawnSync('ffmpeg', ['-i', mp3Path, '-af', 'volumedetect', '-f', 'null', '-'], {
+    encoding: 'utf8',
+  });
+  const stderr = res.stderr || '';
+  const m = stderr.match(/max_volume:\s*([-\d.]+)\s*dB/);
+  const maxDb = m ? Number(m[1]) : -100;
+  if (Number.isNaN(maxDb) || maxDb < -35) {
+    throw new Error(`Audio output terlalu sunyi/kosong (${maxDb} dB): ${mp3Path}`);
+  }
+}
+
 function encodeCrispMp3(inputAudioPath, outMp3Path) {
   execFileSync('ffmpeg', [
     '-y',
@@ -145,6 +157,7 @@ function encodeCrispMp3(inputAudioPath, outMp3Path) {
     '64k',
     outMp3Path,
   ]);
+  assertAudibleMp3(outMp3Path);
 }
 
 async function synthesizeMp3(text, outMp3Path, kind = 'word') {
