@@ -1,6 +1,7 @@
-import { mkdirSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { GoogleGenAI } from '@google/genai';
 
 const ROOT = process.cwd();
 const LETTERS_DIR = join(ROOT, 'public/audio/letters');
@@ -9,6 +10,25 @@ const QURAN_DIR = join(ROOT, 'public/audio/quran');
 const TMP_DIR = join(ROOT, '.tmp_audio_build');
 
 [LETTERS_DIR, DRILLS_DIR, QURAN_DIR, TMP_DIR].forEach((d) => mkdirSync(d, { recursive: true }));
+
+const REGEN_TTS = process.argv.includes('--regen-tts');
+
+// Load GEMINI_API_KEY from env or local .env (never commit .env!)
+function getGeminiApiKey() {
+  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
+  const envPath = join(ROOT, '.env');
+  if (existsSync(envPath)) {
+    const content = readFileSync(envPath, 'utf8');
+    const m = content.match(/^GEMINI_API_KEY=(.+)$/m);
+    if (m?.[1]) return m[1].trim();
+  }
+  return '';
+}
+
+const GEMINI_API_KEY = getGeminiApiKey();
+const aiClient = GEMINI_API_KEY
+  ? new GoogleGenAI({ apiKey: GEMINI_API_KEY, httpOptions: { apiVersion: 'v1beta' } })
+  : null;
 
 const LETTERS = [
   { file: 'alif', text: 'أَلِفْ' },
@@ -61,10 +81,6 @@ const DRILLS = [
   { file: 'malaka', text: 'مَلَكَ' },
 ];
 
-/**
- * Pemetaan kata kutipan Al-Qur'an ke ayat tempat kata tersebut berdiri utuh
- * untuk mengambil rekaman Qari manusia asli per kata (Word-by-Word Quran.com CDN).
- */
 const QURAN_WORDS = [
   { file: 'akhadza', verseKey: '3:81', bareMatch: 'اخذ', fallbackText: 'أَخَذَ' },
   { file: 'kharaja', verseKey: '28:21', bareMatch: 'فخرج', fallbackText: 'خَرَجَ', preferSynth: true },
@@ -112,33 +128,79 @@ function stripDiacritics(arabic) {
     .trim();
 }
 
-function synthesizeMp3(text, outMp3Path) {
-  if (existsSync(outMp3Path)) return;
-  const tmpAiff = join(TMP_DIR, `tts_${Date.now()}_${Math.random().toString(36).slice(2)}.aiff`);
-  execFileSync('say', ['-v', 'Majed', '-r', '155', '-o', tmpAiff, text]);
+function encodeCrispMp3(inputAudioPath, outMp3Path) {
   execFileSync('ffmpeg', [
     '-y',
     '-loglevel',
     'error',
     '-i',
-    tmpAiff,
+    inputAudioPath,
+    '-af',
+    'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.04:stop_periods=-1:stop_threshold=-45dB:stop_silence=0.08',
     '-ac',
     '1',
     '-ar',
     '24000',
     '-b:a',
-    '32k',
+    '64k',
     outMp3Path,
   ]);
+}
+
+async function synthesizeMp3(text, outMp3Path, kind = 'word') {
+  if (existsSync(outMp3Path) && !REGEN_TTS) return 'cached';
+
+  if (aiClient) {
+    const style =
+      kind === 'letter'
+        ? 'calm Classical Arabic teacher, crystal-clear makhraj articulation, distinct interdental consonants'
+        : 'calm Classical Arabic Quranic teacher, slow clear makhraj and distinct interdental consonants, pronounce every short vowel fully including the final fathah';
+
+    const interaction = await aiClient.interactions.create({
+      model: 'gemini-3.8-flash-tts',
+      input: [
+        {
+          type: 'user_input',
+          content: [
+            {
+              type: 'text',
+              text,
+              annotations: [{ type: 'speech_metadata', style }],
+            },
+          ],
+        },
+      ],
+      response_format: {
+        type: 'audio',
+        mime_type: 'audio/wav',
+      },
+      generation_config: {
+        speech_config: [{ voice: 'Charon' }],
+      },
+    });
+
+    if (interaction.output_audio?.data) {
+      const tmpWav = join(TMP_DIR, `g_${Date.now()}_${Math.random().toString(36).slice(2)}.wav`);
+      writeFileSync(tmpWav, Buffer.from(interaction.output_audio.data, 'base64'));
+      encodeCrispMp3(tmpWav, outMp3Path);
+      rmSync(tmpWav, { force: true });
+      return 'gemini_tts';
+    }
+  }
+
+  // Fallback jika tidak ada GEMINI_API_KEY
+  const tmpAiff = join(TMP_DIR, `tts_${Date.now()}_${Math.random().toString(36).slice(2)}.aiff`);
+  execFileSync('say', ['-v', 'Majed', '-r', '145', '-o', tmpAiff, text]);
+  encodeCrispMp3(tmpAiff, outMp3Path);
   rmSync(tmpAiff, { force: true });
+  return 'macos_say_fallback';
 }
 
 async function fetchQuranWbwMp3(item, outMp3Path) {
-  if (existsSync(outMp3Path)) return 'cached';
   if (item.preferSynth) {
-    synthesizeMp3(item.fallbackText, outMp3Path);
-    return 'synthesized';
+    return synthesizeMp3(item.fallbackText, outMp3Path, 'word');
   }
+  if (existsSync(outMp3Path)) return 'cached';
   try {
     const apiUrl = `https://api.quran.com/api/v4/verses/by_key/${encodeURIComponent(
       item.verseKey
@@ -164,50 +226,47 @@ async function fetchQuranWbwMp3(item, outMp3Path) {
 
     const rawTmp = join(TMP_DIR, `wbw_${item.file}.mp3`);
     execFileSync('curl', ['-fsSL', audioUrl, '-o', rawTmp]);
-    execFileSync('ffmpeg', [
-      '-y',
-      '-loglevel',
-      'error',
-      '-i',
-      rawTmp,
-      '-ac',
-      '1',
-      '-ar',
-      '24000',
-      '-b:a',
-      '40k',
-      outMp3Path,
-    ]);
+    encodeCrispMp3(rawTmp, outMp3Path);
     rmSync(rawTmp, { force: true });
     return 'qari_wbw';
   } catch (err) {
-    synthesizeMp3(item.fallbackText, outMp3Path);
-    return `fallback_synth (${err.message})`;
+    return synthesizeMp3(item.fallbackText, outMp3Path, 'word');
   }
 }
 
+async function runPool(items, concurrency, fn) {
+  let idx = 0;
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (idx < items.length) {
+      const current = items[idx++];
+      await fn(current);
+    }
+  });
+  await Promise.all(workers);
+}
+
 async function main() {
+  console.log(
+    `>> Engine TTS aktif: ${aiClient ? 'gemini-3.8-flash-tts (Charon, 64kbps)' : 'macOS say fallback'}`
+  );
+
   console.log('>> Membangun audio 28 huruf Hijaiyah...');
-  for (const l of LETTERS) {
-    synthesizeMp3(l.text, join(LETTERS_DIR, `${l.file}.mp3`));
-  }
+  await runPool(LETTERS, 4, async (l) => {
+    await synthesizeMp3(l.text, join(LETTERS_DIR, `${l.file}.mp3`), 'letter');
+  });
 
-  console.log('>> Membangun audio kata latihan dasar...');
-  for (const d of DRILLS) {
-    synthesizeMp3(d.text, join(DRILLS_DIR, `${d.file}.mp3`));
-  }
+  console.log('>> Membangun audio 17 kata latihan dasar...');
+  await runPool(DRILLS, 4, async (d) => {
+    await synthesizeMp3(d.text, join(DRILLS_DIR, `${d.file}.mp3`), 'word');
+  });
 
-  console.log('>> Mengunduh & mengompresi audio Qari per kata Al-Qur\'an...');
-  let qariCount = 0;
-  for (const q of QURAN_WORDS) {
-    const status = await fetchQuranWbwMp3(q, join(QURAN_DIR, `${q.file}.mp3`));
-    if (status === 'qari_wbw' || status === 'cached') qariCount++;
-  }
+  console.log('>> Memeriksa 36 audio kata kutipan Al-Qur\'an...');
+  await runPool(QURAN_WORDS, 3, async (q) => {
+    await fetchQuranWbwMp3(q, join(QURAN_DIR, `${q.file}.mp3`));
+  });
 
   rmSync(TMP_DIR, { recursive: true, force: true });
-  console.log(
-    `>> Selesai! ${LETTERS.length} huruf, ${DRILLS.length} drill, dan ${QURAN_WORDS.length} kata Qur'an (${qariCount} rekaman Qari WBW) siap offline.`
-  );
+  console.log('>> Selesai! Seluruh paket audio crisp siap offline.');
 }
 
 main().catch((e) => {
