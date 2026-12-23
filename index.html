@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id" data-palette="zamrud" data-arabic-scale="normal">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var storedScheme = localStorage.getItem('color-scheme');
+        if (storedScheme === 'light' || storedScheme === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = storedScheme;
+        }
+        var storedPalette = localStorage.getItem('nahara-palette');
+        if (storedPalette === 'zamrud' || storedPalette === 'oasis' || storedPalette === 'zaitun') {
+          document.documentElement.dataset.palette = storedPalette;
+        }
+        var storedScale = localStorage.getItem('nahara-arabic-scale');
+        if (storedScale === 'normal' || storedScale === 'large' || storedScale === 'elderly') {
+          document.documentElement.dataset.arabicScale = storedScale;
+        }
+      } catch (e) {}
+    </script>
+    <meta name="theme-color" content="#0f766e" />
+    <meta
+      name="description"
+      content="Nahara — Belajar membaca Al-Qur'an dari nol hingga mengalir lancar tanpa terbata-bata."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/pwa-192x192.png" />
+    <title>Nahara — Belajar Al-Qur'an Mengalir Lancar</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

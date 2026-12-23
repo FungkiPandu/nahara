@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: 'Scheherazade New';
+  src: url('/fonts/ScheherazadeNew-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Scheherazade New';
+  src: url('/fonts/ScheherazadeNew-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Default Palette 1: Mushaf Zamrud */
+  --bg-light: #faf7f0;
+  --bg-dark: #0e1716;
+  --surface-light: #ffffff;
+  --surface-dark: #152220;
+  --surface-alt-light: #f2ece0;
+  --surface-alt-dark: #1b2c29;
+  --border-light: #e5dec9;
+  --border-dark: #253b37;
+  --fg-light: #1c1917;
+  --fg-dark: #f3efe6;
+  --muted-light: #696052;
+  --muted-dark: #9fb2ad;
+  --brand-light: #0f766e;
+  --brand-dark: #2dd4bf;
+  --brand-fg-light: #ffffff;
+  --brand-fg-dark: #042f2e;
+  --brand-soft-light: #ccfbf1;
+  --brand-soft-dark: #134e4a;
+  --lantern-light: #b45309;
+  --lantern-dark: #fbbf24;
+  --lantern-soft-light: #fef3c7;
+  --lantern-soft-dark: #451a03;
+
+  /* Segment colors for Arabic connected letter boundaries */
+  --seg-1-light: #0f766e;
+  --seg-1-dark: #2dd4bf;
+  --seg-2-light: #0369a1;
+  --seg-2-dark: #38bdf8;
+  --seg-3-light: #b45309;
+  --seg-3-dark: #fbbf24;
+  --seg-4-light: #7e22ce;
+  --seg-4-dark: #c084fc;
+
+  /* Fallbacks for older browsers without light-dark() */
+  --nh-bg: var(--bg-light);
+  --nh-surface: var(--surface-light);
+  --nh-surface-alt: var(--surface-alt-light);
+  --nh-border: var(--border-light);
+  --nh-fg: var(--fg-light);
+  --nh-muted: var(--muted-light);
+  --nh-brand: var(--brand-light);
+  --nh-brand-fg: var(--brand-fg-light);
+  --nh-brand-soft: var(--brand-soft-light);
+  --nh-lantern: var(--lantern-light);
+  --nh-lantern-soft: var(--lantern-soft-light);
+  --nh-seg-1: var(--seg-1-light);
+  --nh-seg-2: var(--seg-2-light);
+  --nh-seg-3: var(--seg-3-light);
+  --nh-seg-4: var(--seg-4-light);
+
+  @media (prefers-color-scheme: dark) {
+    --nh-bg: var(--bg-dark);
+    --nh-surface: var(--surface-dark);
+    --nh-surface-alt: var(--surface-alt-dark);
+    --nh-border: var(--border-dark);
+    --nh-fg: var(--fg-dark);
+    --nh-muted: var(--muted-dark);
+    --nh-brand: var(--brand-dark);
+    --nh-brand-fg: var(--brand-fg-dark);
+    --nh-brand-soft: var(--brand-soft-dark);
+    --nh-lantern: var(--lantern-dark);
+    --nh-lantern-soft: var(--lantern-soft-dark);
+    --nh-seg-1: var(--seg-1-dark);
+    --nh-seg-2: var(--seg-2-dark);
+    --nh-seg-3: var(--seg-3-dark);
+    --nh-seg-4: var(--seg-4-dark);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --nh-bg: light-dark(var(--bg-light), var(--bg-dark));
+    --nh-surface: light-dark(var(--surface-light), var(--surface-dark));
+    --nh-surface-alt: light-dark(var(--surface-alt-light), var(--surface-alt-dark));
+    --nh-border: light-dark(var(--border-light), var(--border-dark));
+    --nh-fg: light-dark(var(--fg-light), var(--fg-dark));
+    --nh-muted: light-dark(var(--muted-light), var(--muted-dark));
+    --nh-brand: light-dark(var(--brand-light), var(--brand-dark));
+    --nh-brand-fg: light-dark(var(--brand-fg-light), var(--brand-fg-dark));
+    --nh-brand-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
+    --nh-lantern: light-dark(var(--lantern-light), var(--lantern-dark));
+    --nh-lantern-soft: light-dark(var(--lantern-soft-light), var(--lantern-soft-dark));
+    --nh-seg-1: light-dark(var(--seg-1-light), var(--seg-1-dark));
+    --nh-seg-2: light-dark(var(--seg-2-light), var(--seg-2-dark));
+    --nh-seg-3: light-dark(var(--seg-3-light), var(--seg-3-dark));
+    --nh-seg-4: light-dark(var(--seg-4-light), var(--seg-4-dark));
+  }
+
+  accent-color: var(--nh-brand);
+
+  /* Arabic Font Scale Defaults */
+  --arabic-word-size: 3.15rem;
+  --arabic-tile-size: 2.5rem;
+  --arabic-sheet-size: 2rem;
+}
+
+/* Palette 2: Oasis Modern */
+:root[data-palette="oasis"] {
+  --bg-light: #f4f7f9;
+  --bg-dark: #0b1120;
+  --surface-light: #ffffff;
+  --surface-dark: #111827;
+  --surface-alt-light: #e8eff5;
+  --surface-alt-dark: #1e293b;
+  --border-light: #d6e1ec;
+  --border-dark: #283548;
+  --fg-light: #0f172a;
+  --fg-dark: #f1f5f9;
+  --muted-light: #52637a;
+  --muted-dark: #94a3b8;
+  --brand-light: #0284c7;
+  --brand-dark: #38bdf8;
+  --brand-fg-light: #ffffff;
+  --brand-fg-dark: #082f49;
+  --brand-soft-light: #e0f2fe;
+  --brand-soft-dark: #0c4a6e;
+}
+
+/* Palette 3: Pasir & Zaitun */
+:root[data-palette="zaitun"] {
+  --bg-light: #f7f2e7;
+  --bg-dark: #181511;
+  --surface-light: #fcfaf4;
+  --surface-dark: #221e18;
+  --surface-alt-light: #ede5d4;
+  --surface-alt-dark: #2d271f;
+  --border-light: #dfd4bd;
+  --border-dark: #3b3328;
+  --fg-light: #26211a;
+  --fg-dark: #f5efe4;
+  --muted-light: #6e6352;
+  --muted-dark: #aea495;
+  --brand-light: #4d7c0f;
+  --brand-dark: #a3e635;
+  --brand-fg-light: #ffffff;
+  --brand-fg-dark: #1a2e05;
+  --brand-soft-light: #ecfccb;
+  --brand-soft-dark: #365314;
+}
+
+/* Elderly & Large Font Scale Accessibility */
+:root[data-arabic-scale="large"] {
+  --arabic-word-size: 3.85rem;
+  --arabic-tile-size: 3.05rem;
+  --arabic-sheet-size: 2.35rem;
+}
+
+:root[data-arabic-scale="elderly"] {
+  --arabic-word-size: 4.6rem;
+  --arabic-tile-size: 3.6rem;
+  --arabic-sheet-size: 2.75rem;
+}
+
+body {
+  background-color: var(--nh-bg);
+  color: var(--nh-fg);
+  margin: 0;
+  min-height: 100dvh;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-quran {
+  font-family: 'Scheherazade New', 'Geeza Pro', 'Traditional Arabic', serif;
+  line-height: 1.9;
+}
+
+.arabic-word-text {
+  font-size: var(--arabic-word-size);
+  line-height: 1.95;
+}
+
+.arabic-tile-text {
+  font-size: var(--arabic-tile-size);
+  line-height: 1.9;
+}
+
+.arabic-sheet-text {
+  font-size: var(--arabic-sheet-size);
+  line-height: 1.85;
+}
+
+/* Native HTML <dialog> modal scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+  background-color: var(--nh-surface);
+  color: var(--nh-fg);
+  border: 1px solid var(--nh-border);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(10, 15, 14, 0.55);
+  backdrop-filter: blur(3px);
+}
