@@ -46,6 +46,8 @@ export function BossStageStep({ unit, onFinishUnit }: Props) {
 
   const {
     isRecording,
+    isRequestingMic,
+    micPermission,
     liveLevel,
     outcome,
     micError,
@@ -321,10 +323,15 @@ export function BossStageStep({ unit, onFinishUnit }: Props) {
             <button
               type="button"
               onClick={startRecording}
-              className="min-h-[50px] px-6 py-2.5 rounded-xl bg-[var(--nh-brand)] text-[var(--nh-brand-fg)] font-bold text-sm inline-flex items-center gap-2 shadow-sm"
+              disabled={isRequestingMic}
+              className="min-h-[50px] px-6 py-2.5 rounded-xl bg-[var(--nh-brand)] text-[var(--nh-brand-fg)] font-bold text-sm inline-flex items-center gap-2 shadow-sm disabled:opacity-60"
             >
               <Mic className="w-5 h-5" />
-              {outcome ? 'Rekam Ulang Bacaan' : 'Tekan & Ucapkan Sekarang'}
+              {isRequestingMic
+                ? 'Meminta Izin Mikrofon...'
+                : outcome
+                  ? 'Rekam Ulang Bacaan'
+                  : 'Tekan & Ucapkan Sekarang'}
             </button>
           ) : (
             <button
@@ -350,9 +357,13 @@ export function BossStageStep({ unit, onFinishUnit }: Props) {
           )}
         </div>
 
-        {micError && (
+        {micError ? (
           <p className="text-xs text-center text-[var(--nh-lantern)]">{micError}</p>
-        )}
+        ) : micPermission === 'denied' ? (
+          <p className="text-xs text-center text-[var(--nh-lantern)]">
+            Izin mikrofon sedang diblokir di browser. Ketuk ikon pengaturan/gembok di samping alamat URL untuk mengizinkan Mikrofon.
+          </p>
+        ) : null}
 
         {outcome && (
           <div className="space-y-2">

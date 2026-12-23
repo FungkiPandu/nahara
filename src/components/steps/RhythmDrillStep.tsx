@@ -32,6 +32,8 @@ export function RhythmDrillStep({ unit, onNext }: Props) {
 
   const {
     isRecording,
+    isRequestingMic,
+    micPermission,
     liveLevel,
     outcome,
     micError,
@@ -201,10 +203,11 @@ export function RhythmDrillStep({ unit, onNext }: Props) {
             <button
               type="button"
               onClick={startRecording}
-              className="min-h-[50px] px-5 py-2.5 rounded-xl bg-[var(--nh-brand)] text-[var(--nh-brand-fg)] font-bold text-sm inline-flex items-center gap-2 shadow-sm active:scale-95"
+              disabled={isRequestingMic}
+              className="min-h-[50px] px-5 py-2.5 rounded-xl bg-[var(--nh-brand)] text-[var(--nh-brand-fg)] font-bold text-sm inline-flex items-center gap-2 shadow-sm active:scale-95 disabled:opacity-60"
             >
               <Mic className="w-5 h-5" />
-              Rekam Bacaan Saya
+              {isRequestingMic ? 'Meminta Izin Mikrofon...' : 'Rekam Bacaan Saya'}
             </button>
           ) : (
             <button
@@ -244,11 +247,15 @@ export function RhythmDrillStep({ unit, onNext }: Props) {
           )}
         </div>
 
-        {micError && (
+        {micError ? (
           <div className="rounded-xl p-3 bg-[var(--nh-lantern-soft)] border border-[var(--nh-lantern)] text-xs text-[var(--nh-lantern)]">
             {micError}
           </div>
-        )}
+        ) : micPermission === 'denied' ? (
+          <div className="rounded-xl p-3 bg-[var(--nh-lantern-soft)] border border-[var(--nh-lantern)] text-xs text-[var(--nh-lantern)]">
+            Izin mikrofon sedang diblokir di browser. Ketuk ikon pengaturan/gembok di samping alamat URL untuk mengizinkan Mikrofon, lalu tekan tombol rekam lagi.
+          </div>
+        ) : null}
 
         {/* Hasil Evaluasi Lapisan 1 (Offline DSP) & Lapisan 2 (Gemini Coach jika aktif) */}
         {outcome && (
