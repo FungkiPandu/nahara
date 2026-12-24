@@ -4,6 +4,7 @@ import { HIJAIYAH_BY_CHAR, HIJAIYAH_LETTERS } from '../data/hijaiyah';
 import type { LetterStat } from '../db/database';
 import { completeRescueQuest } from '../db/gamificationActions';
 import { playArabicAudio } from '../lib/audioEngine';
+import { shuffleArray } from '../lib/shuffle';
 
 interface Props {
   weakLetters: LetterStat[];
@@ -21,7 +22,7 @@ export function RescueQuestModal({ weakLetters, onClose }: Props) {
         (h) => h.letter !== target.letter && !target.confusableWith.includes(h.letter)
       );
       const distractors = [...pool, ...extras].slice(0, 3);
-      const choices = [target, ...distractors].sort((a, b) => a.id.localeCompare(b.id));
+      const choices = shuffleArray([target, ...distractors]);
       return { target, choices };
     });
   }, [weakLetters]);

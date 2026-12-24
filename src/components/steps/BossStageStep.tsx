@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
 } from '../../db/gamificationActions';
 import { useVoiceRecorder } from '../../hooks/useVoiceRecorder';
 import { playArabicAudio, stopActiveAudio } from '../../lib/audioEngine';
+import { shuffleArray } from '../../lib/shuffle';
 import type { LessonUnit } from '../../types/curriculum';
 import { QuranUnlockModal } from '../QuranUnlockModal';
 
@@ -25,7 +26,16 @@ interface Props {
 }
 
 export function BossStageStep({ unit, onFinishUnit }: Props) {
-  const challenges = unit.bossChallenges;
+  const [attemptSeed, setAttemptSeed] = useState(0);
+  const challenges = useMemo(
+    () =>
+      unit.bossChallenges.map((ch) => ({
+        ...ch,
+        options: shuffleArray(ch.options),
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unit, attemptSeed]
+  );
 
   const [phase, setPhase] = useState<'intro' | 'gauntlet' | 'voice' | 'result'>('intro');
   const [cIdx, setCIdx] = useState(0);
@@ -48,6 +58,7 @@ export function BossStageStep({ unit, onFinishUnit }: Props) {
     isRecording,
     isRequestingMic,
     micPermission,
+    isStandalonePwa,
     liveLevel,
     outcome,
     micError,
@@ -145,6 +156,7 @@ export function BossStageStep({ unit, onFinishUnit }: Props) {
   };
 
   const resetBossStage = () => {
+    setAttemptSeed((s) => s + 1);
     setPhase('gauntlet');
     setCIdx(0);
     setCorrectCount(0);
@@ -358,10 +370,23 @@ export function BossStageStep({ unit, onFinishUnit }: Props) {
         </div>
 
         {micError ? (
-          <p className="text-xs text-center text-[var(--nh-lantern)]">{micError}</p>
+          <div className="text-xs text-center text-[var(--nh-lantern)] space-y-2">
+            <p>{micError}</p>
+            {isStandalonePwa && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 rounded-lg bg-[var(--nh-surface)] border border-[var(--nh-lantern)] font-bold text-xs"
+              >
+                Muat Ulang Aplikasi
+              </button>
+            )}
+          </div>
         ) : micPermission === 'denied' ? (
           <p className="text-xs text-center text-[var(--nh-lantern)]">
-            Izin mikrofon sedang diblokir di browser. Ketuk ikon pengaturan/gembok di samping alamat URL untuk mengizinkan Mikrofon.
+            {isStandalonePwa
+              ? 'Izin mikrofon sedang diblokir pada aplikasi terpasang. Aktifkan lewat Info Aplikasi/Pengaturan Perangkat → Izin → Mikrofon, lalu muat ulang aplikasi.'
+              : 'Izin mikrofon sedang diblokir di browser. Ketuk ikon pengaturan/gembok di samping alamat URL untuk mengizinkan Mikrofon.'}
           </p>
         ) : null}
 

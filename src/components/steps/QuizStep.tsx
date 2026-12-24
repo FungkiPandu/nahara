@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Volume2 } from 'lucide-react';
 import { recordLetterMistake } from '../../db/gamificationActions';
 import { playArabicAudio } from '../../lib/audioEngine';
+import { shuffleArray } from '../../lib/shuffle';
 import type { LessonUnit } from '../../types/curriculum';
 
 interface Props {
@@ -12,10 +13,8 @@ interface Props {
 export function QuizStep({ unit, onNext }: Props) {
   const questions = useMemo(() => {
     return unit.words.slice(0, 3).map((target, idx) => {
-      const others = unit.words.filter((w) => w.id !== target.id);
-      const choices = [target, ...others.slice(0, 3)].sort((a, b) =>
-        (a.id + idx).localeCompare(b.id + idx)
-      );
+      const others = shuffleArray(unit.words.filter((w) => w.id !== target.id));
+      const choices = shuffleArray([target, ...others.slice(0, 3)]);
       const brokenPrompt = target.parts
         .map((p) => `${p.letter}${p.harakat}${p.madLetter ?? ''}`)
         .join(' + ');

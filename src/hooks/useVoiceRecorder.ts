@@ -19,13 +19,31 @@ export interface VoiceAttemptOutcome {
 
 export type MicPermissionState = 'prompt' | 'granted' | 'denied' | 'unsupported' | 'unknown';
 
-function describeMicError(err: unknown): string {
+export function detectStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & { standalone?: boolean };
+  return Boolean(
+    nav.standalone === true ||
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      window.matchMedia?.('(display-mode: fullscreen)').matches
+  );
+}
+
+function describeMicError(err: unknown, isPwa: boolean): string {
   const name =
     typeof err === 'object' && err !== null && 'name' in err
       ? String((err as { name?: unknown }).name || '')
       : '';
 
+  if (name === 'MicPermissionTimeout') {
+    return isPwa
+      ? 'Permintaan izin mikrofon tidak direspons oleh aplikasi terpasang. Coba cek izin Mikrofon di Pengaturan Aplikasi/Perangkat, atau tekan Muat Ulang di bawah.'
+      : 'Permintaan izin mikrofon terlalu lama tidak direspons. Periksa pop-up izin di bilah alamat browser lalu coba lagi.';
+  }
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    if (isPwa) {
+      return 'Izin mikrofon tidak muncul karena sebelumnya ditolak/diblokir di aplikasi terpasang. Aktifkan kembali lewat: Android (tahan ikon Nahara → Info Aplikasi → Izin → Mikrofon), iPhone (Pengaturan → Safari → Mikrofon → Izinkan), atau Desktop (menu ⋮ kanan atas jendela → Info Aplikasi → Mikrofon), lalu muat ulang aplikasi.';
+    }
     return 'Izin mikrofon ditolak atau sedang diblokir browser/perangkat. Ketuk ikon pengaturan/gembok di samping alamat situs lalu pilih Izinkan Mikrofon, atau cek izin mikrofon browser di Pengaturan perangkat Anda.';
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
@@ -38,6 +56,25 @@ function describeMicError(err: unknown): string {
     return 'Akses mikrofon diblokir oleh kebijakan keamanan browser. Pastikan Anda membuka Nahara langsung di Chrome/Safari (HTTPS).';
   }
   return `Gagal mengaktifkan mikrofon${name ? ` (${name})` : ''}. Anda tetap bisa lanjut belajar dengan mode tanpa mikrofon.`;
+}
+
+async function requestMicStreamWithTimeout(
+  constraints: MediaStreamConstraints,
+  timeoutMs = 12000
+): Promise<MediaStream> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      navigator.mediaDevices.getUserMedia(constraints),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(Object.assign(new Error('timeout'), { name: 'MicPermissionTimeout' }));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export function useVoiceRecorder(
@@ -215,31 +252,14 @@ export function useVoiceRecorder(
     }
 
     setIsRequestingMic(true);
+    const isPwa = detectStandalonePwa();
 
-    // Buat & unlock AudioContext secara sinkron dalam klik pengguna (wajib untuk Safari/iOS)
-    const Ctx =
-      typeof window !== 'undefined'
-        ? window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-        : undefined;
-
-    let ctx: AudioContext | null = null;
-    if (Ctx) {
-      try {
-        ctx = new Ctx();
-        audioCtxRef.current = ctx;
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-      } catch {
-        ctx = null;
-      }
-    }
-
+    // Panggil getUserMedia sebagai aksi async PERTAMA langsung di dalam klik pengguna
+    // agar dialog izin muncul normal di PWA terpasang (iOS/Android/macOS) tanpa bentrok AudioSession
     try {
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        stream = await requestMicStreamWithTimeout({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
@@ -253,7 +273,7 @@ export function useVoiceRecorder(
             : '';
         // Beberapa perangkat/browser menolak constraint audio spesifik — coba ulang dengan { audio: true }
         if (errName === 'OverconstrainedError' || errName === 'TypeError' || errName === 'ConstraintNotSatisfiedError') {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream = await requestMicStreamWithTimeout({ audio: true });
         } else {
           throw firstErr;
         }
@@ -262,11 +282,15 @@ export function useVoiceRecorder(
       streamRef.current = stream;
       setMicPermission('granted');
 
-      if (!ctx || ctx.state === 'closed') {
-        if (!Ctx) throw new Error('AudioContextUnavailable');
-        ctx = new Ctx();
-        audioCtxRef.current = ctx;
-      }
+      const Ctx =
+        typeof window !== 'undefined'
+          ? window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+          : undefined;
+
+      if (!Ctx) throw new Error('AudioContextUnavailable');
+      const ctx = new Ctx();
+      audioCtxRef.current = ctx;
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
@@ -324,7 +348,7 @@ export function useVoiceRecorder(
       if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         setMicPermission('denied');
       }
-      setMicError(describeMicError(err));
+      setMicError(describeMicError(err, isPwa));
     }
   }, [cleanupAudioNodes, isRecording, isRequestingMic, stopRecording]);
 
@@ -344,6 +368,7 @@ export function useVoiceRecorder(
     isRecording,
     isRequestingMic,
     micPermission,
+    isStandalonePwa: detectStandalonePwa(),
     liveLevel,
     outcome,
     micError,

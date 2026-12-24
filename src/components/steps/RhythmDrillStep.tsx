@@ -34,6 +34,7 @@ export function RhythmDrillStep({ unit, onNext }: Props) {
     isRecording,
     isRequestingMic,
     micPermission,
+    isStandalonePwa,
     liveLevel,
     outcome,
     micError,
@@ -248,12 +249,34 @@ export function RhythmDrillStep({ unit, onNext }: Props) {
         </div>
 
         {micError ? (
-          <div className="rounded-xl p-3 bg-[var(--nh-lantern-soft)] border border-[var(--nh-lantern)] text-xs text-[var(--nh-lantern)]">
-            {micError}
+          <div className="rounded-xl p-3 bg-[var(--nh-lantern-soft)] border border-[var(--nh-lantern)] text-xs text-[var(--nh-lantern)] space-y-2">
+            <p>{micError}</p>
+            {isStandalonePwa && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 rounded-lg bg-[var(--nh-surface)] border border-[var(--nh-lantern)] font-bold text-xs"
+              >
+                Muat Ulang Aplikasi Setelah Mengubah Izin
+              </button>
+            )}
           </div>
         ) : micPermission === 'denied' ? (
-          <div className="rounded-xl p-3 bg-[var(--nh-lantern-soft)] border border-[var(--nh-lantern)] text-xs text-[var(--nh-lantern)]">
-            Izin mikrofon sedang diblokir di browser. Ketuk ikon pengaturan/gembok di samping alamat URL untuk mengizinkan Mikrofon, lalu tekan tombol rekam lagi.
+          <div className="rounded-xl p-3 bg-[var(--nh-lantern-soft)] border border-[var(--nh-lantern)] text-xs text-[var(--nh-lantern)] space-y-2">
+            <p>
+              {isStandalonePwa
+                ? 'Izin mikrofon sedang diblokir pada aplikasi terpasang (dialog izin tidak akan muncul otomatis). Aktifkan lewat Info Aplikasi/Pengaturan Perangkat → Izin → Mikrofon, lalu muat ulang aplikasi.'
+                : 'Izin mikrofon sedang diblokir di browser. Ketuk ikon pengaturan/gembok di samping alamat URL untuk mengizinkan Mikrofon, lalu tekan tombol rekam lagi.'}
+            </p>
+            {isStandalonePwa && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-1.5 rounded-lg bg-[var(--nh-surface)] border border-[var(--nh-lantern)] font-bold text-xs"
+              >
+                Muat Ulang Aplikasi
+              </button>
+            )}
           </div>
         ) : null}
 
